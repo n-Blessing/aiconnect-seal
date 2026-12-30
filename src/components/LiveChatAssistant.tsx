@@ -286,7 +286,7 @@ export function LiveChatAssistant({ events, deptRules, onRecordEvent }: LiveChat
           <div>
             <h2 className="panel-title">Live &lt;aiconnect-chat&gt; Web Component</h2>
             <p className="panel-desc">
-              Real <code>@tensorpass/aiconnect-elements@0.1.27</code> inline chat wired to 3 client-side Seal tools and safe DOM{' '}
+              Real <code>@tensorpass/aiconnect-elements@0.1.30</code> inline chat wired to 3 client-side Seal tools and safe DOM{' '}
               <code>renderToolResults</code> cards.
             </p>
           </div>

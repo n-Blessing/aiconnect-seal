@@ -2,6 +2,7 @@
 // and log every pass or fail directly into the All-Interactions Ops Ledger.
 
 import { useState } from 'react';
+import type { ForeignAddresses } from '@tensorpass/aiconnect/guards';
 import {
   TURN_PRESETS,
   evaluateGuardTurn,
@@ -32,12 +33,13 @@ export function GuardSimulator({ deptRules, onRecordEvent, onJumpToOps }: GuardS
   const [toolResultJson, setToolResultJson] = useState(initialPreset.input.toolResultJson);
   const [visitorQuestion, setVisitorQuestion] = useState(initialPreset.input.visitorQuestion);
   const [draftAnswer, setDraftAnswer] = useState(initialPreset.input.draftAnswer);
+  const [foreignAddresses, setForeignAddresses] = useState<ForeignAddresses>('stop');
   const [visitorOutcome, setVisitorOutcome] = useState<VisitorOutcome>(
     initialPreset.input.visitorOutcome ?? 'held_abandoned',
   );
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [result, setResult] = useState<TurnDiagnosticResult>(() =>
-    evaluateGuardTurn(initialPreset.input, deptRules),
+    evaluateGuardTurn({ ...initialPreset.input, foreignAddresses: 'stop' }, deptRules),
   );
 
   function loadPreset(presetId: string) {
@@ -55,7 +57,28 @@ export function GuardSimulator({ deptRules, onRecordEvent, onJumpToOps }: GuardS
     setVisitorQuestion(preset.input.visitorQuestion);
     setDraftAnswer(preset.input.draftAnswer);
     setVisitorOutcome(preset.input.visitorOutcome ?? 'held_open');
-    const diag = evaluateGuardTurn(preset.input, deptRules);
+    const diag = evaluateGuardTurn({ ...preset.input, foreignAddresses }, deptRules);
+    setResult(diag);
+  }
+
+  function handleModeSwitch(mode: ForeignAddresses) {
+    setForeignAddresses(mode);
+    const diag = evaluateGuardTurn(
+      {
+        origin,
+        route,
+        allowedLinkHosts: splitCsv(allowedLinkHosts),
+        allowedEmails: splitCsv(allowedEmails),
+        denyPatterns: splitCsv(denyPatterns),
+        withholdPatterns: [],
+        toolResultJson,
+        visitorQuestion,
+        draftAnswer,
+        visitorOutcome,
+        foreignAddresses: mode,
+      },
+      deptRules,
+    );
     setResult(diag);
   }
 
@@ -73,6 +96,7 @@ export function GuardSimulator({ deptRules, onRecordEvent, onJumpToOps }: GuardS
         visitorQuestion,
         draftAnswer,
         visitorOutcome,
+        foreignAddresses,
       },
       deptRules,
     );
@@ -114,8 +138,35 @@ export function GuardSimulator({ deptRules, onRecordEvent, onJumpToOps }: GuardS
               <h2 className="panel-title">Chat Turn &amp; Guard Policy</h2>
               <p className="panel-desc">
                 Runs real <code>validateQuestion</code>, <code>checkToolResult</code>, and <code>validateAnswer</code> from{' '}
-                <code>@tensorpass/aiconnect</code>.
+                <code>@tensorpass/aiconnect</code> (0.1.30).
               </p>
+            </div>
+          </div>
+
+          <div className="mode-toggle-row" role="group" aria-label="foreignAddresses guard mode">
+            <div className="mode-toggle-copy">
+              <strong>foreignAddresses</strong>
+              <span>Compare 0.1.29 blocking vs 0.1.30 plain-text mode (#1954)</span>
+            </div>
+            <div className="mode-segmented">
+              <button
+                id="mode-stop-btn"
+                type="button"
+                aria-pressed={foreignAddresses === 'stop'}
+                className={`mode-seg-btn ${foreignAddresses === 'stop' ? 'active' : ''}`}
+                onClick={() => handleModeSwitch('stop')}
+              >
+                stop (0.1.29)
+              </button>
+              <button
+                id="mode-text-btn"
+                type="button"
+                aria-pressed={foreignAddresses === 'text'}
+                className={`mode-seg-btn ${foreignAddresses === 'text' ? 'active' : ''}`}
+                onClick={() => handleModeSwitch('text')}
+              >
+                text (0.1.30)
+              </button>
             </div>
           </div>
 
@@ -256,21 +307,34 @@ export function GuardSimulator({ deptRules, onRecordEvent, onJumpToOps }: GuardS
         </form>
 
         <div className="panel" aria-live="polite">
-          <div className={`verdict-banner ${result.sealed ? 'is-pass' : 'is-fail'}`}>
+          <div className={`verdict-banner ${result.disarmedInTextMode ? 'is-disarmed' : result.sealed ? 'is-pass' : 'is-fail'}`}>
             <div>
               <h2 className="verdict-title">
-                {result.sealed ? 'SEALED — Guard Passed Cleanly' : `BROKEN SEAL — Stopped at ${result.opsEvent.stage.toUpperCase()} Guard`}
+                {result.disarmedInTextMode
+                  ? 'KEPT AS TEXT (0.1.30) — Foreign Address Disarmed'
+                  : result.sealed
+                    ? 'SEALED — Guard Passed Cleanly'
+                    : `BROKEN SEAL — Stopped at ${result.opsEvent.stage.toUpperCase()} Guard`}
               </h2>
               <p className="verdict-sub">
-                {result.sealed
-                  ? 'Every check cleared. Logged as PASSED (green) in your telemetry ledger.'
-                  : `Reason: ${result.opsEvent.reason}${result.opsEvent.blockedHost ? ` (${result.opsEvent.blockedHost})` : ''} · Auto-routed to ${activeDept?.tag ?? '@ops'} (${activeDept?.channel ?? '#ai-ops'})`}
+                {result.disarmedInTextMode
+                  ? `Answer stays visible; ${result.disarmedReason}${result.disarmedHost ? ` (${result.disarmedHost})` : ''} is non-clickable plain text (images never load). In 0.1.29 stop mode this turn was blocked silently.`
+                  : result.sealed
+                    ? 'Every check cleared. Logged as PASSED (green) in your telemetry ledger.'
+                    : `Reason: ${result.opsEvent.reason}${result.opsEvent.blockedHost ? ` (${result.opsEvent.blockedHost})` : ''} · Auto-routed to ${activeDept?.tag ?? '@ops'} (${activeDept?.channel ?? '#ai-ops'})`}
               </p>
             </div>
-            <span className={`pill ${result.opsEvent.status}`}>
-              {result.opsEvent.status.replace('_', ' ')}
+            <span className={`pill ${result.disarmedInTextMode ? 'disarmed' : result.opsEvent.status}`}>
+              {result.disarmedInTextMode ? 'disarmed' : result.opsEvent.status.replace('_', ' ')}
             </span>
           </div>
+
+          {foreignAddresses === 'stop' && !result.sealed && result.opsEvent.stage === 'answer'
+            && (result.opsEvent.reason === 'link' || result.opsEvent.reason === 'email' || result.opsEvent.reason === 'image') ? (
+              <div className="mode-diff-note">
+                <strong>0.1.30 note:</strong> Switch <code>foreignAddresses</code> to <strong>text (0.1.30)</strong> above to see how chat modules now keep this answer visible instead of holding it back.
+              </div>
+          ) : null}
 
           <div className="lifecycle-track" aria-label="Turn lifecycle stages">
             {result.opsEvent.lifecycle.map((step) => (

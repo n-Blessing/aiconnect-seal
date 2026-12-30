@@ -989,3 +989,154 @@ a {
     padding: 8px;
   }
 }
+
+/* v0.1.30 polish: release badge, foreignAddresses segmented switcher, disarmed verdict banner */
+.sdk-badge-live {
+  display: inline-block;
+  margin-bottom: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--resolved);
+  background: var(--resolved-soft);
+  border: 1px solid color-mix(in srgb, var(--resolved) 38%, transparent);
+}
+
+.release-note-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--resolved);
+  font-size: 12.8px;
+  color: var(--text-secondary);
+}
+
+.release-note-bar code {
+  font-family: var(--font-mono);
+  font-size: 11.8px;
+  color: var(--text);
+  background: var(--bg-inset);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+.release-pill {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: var(--resolved);
+  background: var(--resolved-soft);
+  flex-shrink: 0;
+}
+
+.mode-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-inset);
+  border: 1px solid var(--border);
+}
+
+.mode-toggle-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mode-toggle-copy strong {
+  font-size: 12.5px;
+  font-family: var(--font-mono);
+  color: var(--text);
+}
+
+.mode-toggle-copy span {
+  font-size: 11.8px;
+  color: var(--text-muted);
+}
+
+.mode-segmented {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  gap: 2px;
+}
+
+.mode-seg-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 11.8px;
+  font-weight: 600;
+  padding: 6px 11px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease;
+  white-space: nowrap;
+}
+
+.mode-seg-btn:hover {
+  color: var(--text);
+  background: var(--bg-hover);
+}
+
+.mode-seg-btn.active {
+  background: var(--seal);
+  color: #f6f1e7;
+}
+
+.verdict-banner.is-disarmed {
+  background: var(--resolved-soft);
+  border-color: color-mix(in srgb, var(--resolved) 45%, transparent);
+}
+
+.pill.disarmed {
+  color: var(--resolved);
+  background: var(--resolved-soft);
+  border-color: color-mix(in srgb, var(--resolved) 45%, transparent);
+}
+
+.mode-diff-note {
+  margin: -4px 0 14px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px dashed color-mix(in srgb, var(--resolved) 50%, transparent);
+  background: var(--bg-inset);
+  font-size: 12.2px;
+  color: var(--text-secondary);
+}
+
+.mode-diff-note strong {
+  color: var(--text);
+}
+
+.panel {
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.preset-btn {
+  transition: transform 0.14s ease, border-color 0.16s ease, background 0.16s ease;
+}
+
+.preset-btn:hover {
+  transform: translateY(-1px);
+}
+

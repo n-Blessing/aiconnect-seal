@@ -191,8 +191,9 @@ export function App() {
           </p>
         </div>
         <div className="sdk-meta">
-          <div>@tensorpass/aiconnect 0.1.27</div>
-          <div>@tensorpass/aiconnect-elements 0.1.27</div>
+          <div className="sdk-badge-live">v0.1.30 · #1954 ready</div>
+          <div>@tensorpass/aiconnect 0.1.30</div>
+          <div>@tensorpass/aiconnect-elements 0.1.30</div>
           <div>Built by Blessing Namara</div>
         </div>
       </div>

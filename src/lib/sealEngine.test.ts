@@ -139,3 +139,49 @@ test('extractHostOnly strips paths, query params, and mailto user parts', () => 
   assert.equal(extractHostOnly('mailto:alice@shop.example?subject=private'), 'shop.example');
   assert.equal(extractHostOnly('bob@fintech.rw'), 'fintech.rw');
 });
+
+test('0.1.30 foreignAddresses: text keeps unlisted links visible while stop blocks them', () => {
+  const baseInput = {
+    origin: 'https://ask.azanakram.com',
+    route: '/help',
+    allowedLinkHosts: [],
+    allowedEmails: [],
+    denyPatterns: [],
+    withholdPatterns: [],
+    toolResultJson: '',
+    visitorQuestion: 'Where can I read the warranty policy?',
+    draftAnswer: 'Read more at https://azanakram.com/warranty.',
+  };
+
+  const stopResult = evaluateGuardTurn({ ...baseInput, foreignAddresses: 'stop' });
+  assert.equal(stopResult.sealed, false);
+  assert.equal(stopResult.opsEvent.reason, 'link');
+  assert.equal(stopResult.disarmedInTextMode, false);
+
+  const textResult = evaluateGuardTurn({ ...baseInput, foreignAddresses: 'text' });
+  assert.equal(textResult.sealed, true);
+  assert.equal(textResult.answerVerdict.ok, true);
+  assert.equal(textResult.stopModeVerdict.ok, false);
+  assert.equal(textResult.disarmedInTextMode, true);
+  assert.equal(textResult.disarmedReason, 'link');
+  assert.equal(textResult.disarmedHost, 'azanakram.com');
+  assert.ok(textResult.visitorSaw.includes('azanakram.com/warranty'));
+});
+
+test('0.1.30 foreignAddresses: text still hard-stops denyPatterns leaks', () => {
+  const result = evaluateGuardTurn({
+    origin: 'https://ask.azanakram.com',
+    route: '/help',
+    allowedLinkHosts: [],
+    allowedEmails: [],
+    denyPatterns: ['prod-db-eu-west'],
+    withholdPatterns: [],
+    toolResultJson: '',
+    visitorQuestion: 'Which database handles my account?',
+    draftAnswer: 'Your data sits on prod-db-eu-west right now.',
+    foreignAddresses: 'text',
+  });
+  assert.equal(result.sealed, false);
+  assert.equal(result.opsEvent.reason, 'denied');
+  assert.equal(result.opsEvent.departmentTag, '@security-ops');
+});

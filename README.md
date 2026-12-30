@@ -1,15 +1,15 @@
 # aiconnect-seal
 
-**Privacy-safe Guard Ops Ledger, MCP Tool Output Preflight, and Live AI Connect Workbench** built directly on [`@tensorpass/aiconnect`](https://github.com/tensorpass/aiconnect) (`0.1.27`).
+**Privacy-safe Guard Ops Ledger, MCP Tool Output Preflight, and Live AI Connect Workbench** built directly on [`@tensorpass/aiconnect`](https://github.com/tensorpass/aiconnect) (`0.1.30`).
 
 **Live app:** https://n-blessing.github.io/aiconnect-seal/
 
 ## Why I built this
 
-When a website ships [TensorPass AI Connect](https://tensorpass.app), its browser-side guards (`validateQuestion`, `validateAnswer`, and server-side `checkToolResult`) protect visitors from phishing links, prompt injections, and internal data leaks. That protection is strict by design, which creates two real developer pain points:
+When a website ships [TensorPass AI Connect](https://tensorpass.app), its browser-side guards (`validateQuestion`, `validateAnswer`, and server-side `checkToolResult`) protect visitors from phishing links, prompt injections, and internal data leaks. That protection creates two real developer pain points:
 
-1. **Silent guard stops (`#1747`):** Visitors rightly see a safe generic message (*"This answer was held back because it broke the site's rules"*), while site owners have no visibility into *which* guard stopped, *which* host was missing from `allowedLinkHosts`, or whether visitors retried or abandoned the chat.
-2. **MCP tool / guard drift (`#1758`, PR `#1759`):** Normal database strings like `"www.maison-lena.example"`, `" hello@shop.example "`, `mailto:` links with queries, lone JSON strings, or unparseable ports pass naive checks and then trip `answerLinks.ts` at runtime.
+1. **Silent guard stops (`#1747`) & `foreignAddresses` mode changes (`0.1.30` / `#1954`):** In `0.1.29` (and `foreignAddresses: 'stop'`), unlisted links, emails, or images replaced the whole answer with a generic refusal while giving site owners no visibility into *which* guard stopped or *which* host was missing. In `0.1.30`, chat modules switched to `foreignAddresses: 'text'` so answers stay visible with unlisted links rendered as non-clickable text and images blocked. Site owners still need observability for `stop` mode, policy leaks (`denyPatterns` / `withholdPatterns`), and unwanted disarmed links.
+2. **MCP tool / guard formatting (`#1758`, closed PR `#1759`):** Normal database strings like `"www.maison-lena.example"`, `" hello@shop.example "`, `mailto:` links with queries, lone JSON strings, or unparseable ports fail naive checks and prevent links from becoming trusted clickable addresses (and still hard-stop in `stop` mode). Note: PR `#1759` was closed once `0.1.30` shipped `foreignAddresses: 'text'`, and all four parity checks remain live here for teams using `stop` mode or wanting verified clickable links.
 
 `aiconnect-seal` solves both in one static, zero-backend workbench while keeping TensorPass's privacy model intact: **zero raw visitor questions, personal emails, or full URLs are ever stored in telemetry or alerts.**
 
@@ -17,10 +17,10 @@ When a website ships [TensorPass AI Connect](https://tensorpass.app), its browse
 
 | Tab | What it does |
 | :--- | :--- |
-| **Guard Simulator** | Run any chat turn against real `validateQuestion`, `checkToolResult`, and `validateAnswer` from `@tensorpass/aiconnect/guards`. Compares **What the Visitor Sees** beside **What Your Team Sees**, generates the exact 1-line config/tool fix, and logs every pass or fail live. |
+| **Guard Simulator** | Run any chat turn against real `validateQuestion`, `checkToolResult`, and `validateAnswer` from `@tensorpass/aiconnect/guards` (`0.1.30`). Toggle **`foreignAddresses: 'text'`** (new `0.1.30` default) vs **`'stop'`** (legacy `0.1.29` blocking), compare **What the Visitor Sees** beside **What Your Team Sees**, generate the exact 1-line config/tool fix, and log every pass or fail live. |
 | **All-Interactions Ops** | Persistent telemetry ledger (`localStorage`) tracking every **Passed**, **Held Back**, **Abandoned**, **Retried**, and **Resolved** turn with a 4-stage lifecycle trace (`Question Guard -> MCP Tool -> Answer Guard -> Visitor Outcome`), customizable department routing tags (`@web-team`, `@security-ops`, `@sec-alerts`, `@support-ux`), and zero-PII **Webhook JSON / Slack / GitHub Issue** alert exports. |
 | **MCP Preflight** | Runs 5 pre-launch checks on any raw MCP tool JSON: guard-parity address scanner (catching bare `www.`, uppercase schemes, padded URLs & plain emails, `mailto:` queries, lone JSON strings, and invalid ports validated with `new URL()`), 20 KB payload cap, unsafe JS integer IDs (`> Number.MAX_SAFE_INTEGER`), server-side `checkToolResult()` leak check, and auto-repaired JSON. |
-| **Live `<aiconnect-chat>`** | Embeds the real `@tensorpass/aiconnect-elements` Web Component wired to 3 client-side Seal tools (`inspect_guard_turn`, `preflight_mcp_output`, `list_ops_incidents`) with safe DOM `renderToolResults` cards (`document.createElement` + `textContent` only). |
+| **Live `<aiconnect-chat>`** | Embeds the real `@tensorpass/aiconnect-elements` (`0.1.30`) Web Component wired to 3 client-side Seal tools (`inspect_guard_turn`, `preflight_mcp_output`, `list_ops_incidents`) with safe DOM `renderToolResults` cards (`document.createElement` + `textContent` only). |
 
 ## Architecture
 

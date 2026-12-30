@@ -6,7 +6,14 @@ import {
   validateAnswer,
   validateQuestion,
 } from '@tensorpass/aiconnect/guards';
-import type { AnswerStop, AnswerVerdict, GuardPolicy, QuestionStop, QuestionVerdict } from '@tensorpass/aiconnect/guards';
+import type {
+  AnswerStop,
+  AnswerVerdict,
+  ForeignAddresses,
+  GuardPolicy,
+  QuestionStop,
+  QuestionVerdict,
+} from '@tensorpass/aiconnect/guards';
 
 export const MAX_MCP_RESULT_BYTES = 20_000;
 
@@ -92,6 +99,7 @@ export interface TurnCheckInput {
   visitorQuestion: string;
   draftAnswer: string;
   visitorOutcome?: VisitorOutcome;
+  foreignAddresses?: ForeignAddresses;
   sessionId?: string;
 }
 
@@ -138,6 +146,11 @@ export interface OpsEvent {
 
 export interface TurnDiagnosticResult {
   sealed: boolean;
+  foreignAddresses: ForeignAddresses;
+  disarmedInTextMode: boolean;
+  disarmedReason: AnswerStop | null;
+  disarmedHost: string | null;
+  stopModeVerdict: AnswerVerdict;
   questionVerdict: QuestionVerdict;
   toolVerdict: AnswerVerdict;
   answerVerdict: AnswerVerdict;
@@ -582,17 +595,31 @@ export function evaluateGuardTurn(
 
   const trimmedTool = input.toolResultJson.trim();
   const hasTool = trimmedTool.length > 0;
+  const foreignAddresses: ForeignAddresses = input.foreignAddresses ?? 'stop';
   const mcpPreflight = hasTool ? preflightMcpPayload(trimmedTool, policy) : null;
   const questionVerdict = validateQuestion(input.visitorQuestion, policy);
   const toolVerdict: AnswerVerdict = hasTool ? checkToolResult(trimmedTool, policy) : { ok: true };
-  const answerVerdict: AnswerVerdict = questionVerdict.ok
-    ? validateAnswer(input.draftAnswer, {
-      origin: input.origin.trim() || undefined,
-      policy,
-      visitorText: input.visitorQuestion,
-      toolResults: hasTool ? [trimmedTool] : [],
-    })
+  const baseAnswerCtx = {
+    origin: input.origin.trim() || undefined,
+    policy,
+    visitorText: input.visitorQuestion,
+    toolResults: hasTool ? [trimmedTool] : [],
+  };
+  const stopModeVerdict: AnswerVerdict = questionVerdict.ok
+    ? validateAnswer(input.draftAnswer, { ...baseAnswerCtx, foreignAddresses: 'stop' })
     : { ok: true };
+  const answerVerdict: AnswerVerdict = questionVerdict.ok
+    ? (foreignAddresses === 'stop'
+      ? stopModeVerdict
+      : validateAnswer(input.draftAnswer, { ...baseAnswerCtx, foreignAddresses }))
+    : { ok: true };
+
+  const disarmedInTextMode = foreignAddresses === 'text' && answerVerdict.ok && !stopModeVerdict.ok;
+  const disarmedReason: AnswerStop | null = disarmedInTextMode && !stopModeVerdict.ok ? stopModeVerdict.reason : null;
+  const disarmedHost: string | null = disarmedInTextMode && !stopModeVerdict.ok
+    && (stopModeVerdict.reason === 'link' || stopModeVerdict.reason === 'email')
+    ? extractHostOnly(stopModeVerdict.detail)
+    : null;
 
   let stage: OpsEvent['stage'] = 'none';
   let reason: OpsEvent['reason'] = 'none';
@@ -635,7 +662,13 @@ export function evaluateGuardTurn(
 
   const departmentKey = routeDepartment(stage, reason, status);
   const departmentTag = departmentKey ? deptRules[departmentKey].tag : null;
-  const { suggestedFix, configSnippet } = buildConfigSuggestion(stage, reason, blockedHost, mcpPreflight);
+  const fixSuggestion = disarmedInTextMode && disarmedReason
+    ? buildConfigSuggestion('answer', disarmedReason, disarmedHost, mcpPreflight)
+    : buildConfigSuggestion(stage, reason, blockedHost, mcpPreflight);
+  const suggestedFix = disarmedInTextMode
+    ? `0.1.30 text mode kept this answer visible and disarmed the foreign ${disarmedReason}${disarmedHost ? ` (${disarmedHost})` : ''} as plain text (no clickable link, images never loaded). ${fixSuggestion.suggestedFix}`
+    : fixSuggestion.suggestedFix;
+  const configSnippet = fixSuggestion.configSnippet;
 
   const lifecycle: LifecycleStep[] = [
     {
@@ -673,32 +706,40 @@ export function evaluateGuardTurn(
       label: 'Answer Guard',
       state: !questionVerdict.ok || !toolVerdict.ok
         ? 'skipped'
-        : answerVerdict.ok
-          ? 'pass'
-          : 'fail',
+        : disarmedInTextMode
+          ? 'warn'
+          : answerVerdict.ok
+            ? 'pass'
+            : 'fail',
       summary: !questionVerdict.ok || !toolVerdict.ok
         ? 'Skipped after earlier guard stop.'
-        : answerVerdict.ok
-          ? 'All links, emails, HTML, and patterns cleared.'
-          : `Held back (${answerVerdict.reason}${blockedHost ? `: ${blockedHost}` : ''}).`,
+        : disarmedInTextMode
+          ? `0.1.30 text mode: kept answer visible; disarmed ${disarmedReason}${disarmedHost ? ` (${disarmedHost})` : ''} to plain text.`
+          : answerVerdict.ok
+            ? 'All links, emails, HTML, and patterns cleared.'
+            : `Held back (${answerVerdict.reason}${blockedHost ? `: ${blockedHost}` : ''}).`,
     },
     {
       id: 'outcome',
       label: 'Visitor Outcome',
-      state: status === 'passed'
-        ? 'pass'
-        : status === 'retried_passed'
-          ? 'warn'
-          : 'fail',
-      summary: status === 'passed'
-        ? 'Answer streamed cleanly to visitor.'
-        : status === 'abandoned'
-          ? 'Visitor saw safe refusal and left without retrying.'
+      state: disarmedInTextMode
+        ? 'warn'
+        : status === 'passed'
+          ? 'pass'
           : status === 'retried_passed'
-            ? 'Visitor saw refusal, rephrased, and succeeded on retry.'
-            : status === 'retried_failed'
-              ? 'Visitor retried and hit the same guard block again.'
-              : 'Visitor saw safe refusal; awaiting developer triage.',
+            ? 'warn'
+            : 'fail',
+      summary: disarmedInTextMode
+        ? 'Visitor read the full answer safely (foreign address non-clickable).'
+        : status === 'passed'
+          ? 'Answer streamed cleanly to visitor.'
+          : status === 'abandoned'
+            ? 'Visitor saw safe refusal and left without retrying.'
+            : status === 'retried_passed'
+              ? 'Visitor saw refusal, rephrased, and succeeded on retry.'
+              : status === 'retried_failed'
+                ? 'Visitor retried and hit the same guard block again.'
+                : 'Visitor saw safe refusal; awaiting developer triage.',
     },
   ];
 
@@ -712,7 +753,7 @@ export function evaluateGuardTurn(
     status,
     stage,
     reason,
-    blockedHost,
+    blockedHost: blockedHost ?? disarmedHost,
     departmentKey,
     departmentTag,
     suggestedFix,
@@ -722,12 +763,19 @@ export function evaluateGuardTurn(
     piiRedacted: true,
   };
 
-  const consoleWarning = sealed
-    ? null
-    : `[aiconnect-seal] Guard stopped ${stage} (${reason}${blockedHost ? `: ${blockedHost}` : ''}) on ${opsEvent.route} -> routed to ${departmentTag ?? '@ops'}. ${suggestedFix}`;
+  const consoleWarning = disarmedInTextMode
+    ? `[aiconnect-seal] 0.1.30 text mode disarmed ${disarmedReason}${disarmedHost ? ` (${disarmedHost})` : ''} on ${opsEvent.route} (would have stopped in 0.1.29 stop mode).`
+    : sealed
+      ? null
+      : `[aiconnect-seal] Guard stopped ${stage} (${reason}${blockedHost ? `: ${blockedHost}` : ''}) on ${opsEvent.route} -> routed to ${departmentTag ?? '@ops'}. ${suggestedFix}`;
 
   return {
     sealed,
+    foreignAddresses,
+    disarmedInTextMode,
+    disarmedReason,
+    disarmedHost,
+    stopModeVerdict,
     questionVerdict,
     toolVerdict,
     answerVerdict,

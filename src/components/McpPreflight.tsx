@@ -53,6 +53,13 @@ export function McpPreflight() {
         ))}
       </div>
 
+      <div className="release-note-bar" role="note">
+        <span className="release-pill">v0.1.30</span>
+        <span>
+          Chat modules now use <code>foreignAddresses: &apos;text&apos;</code> (#1954), keeping unformatted addresses readable as plain text. Run this preflight when you want <strong>clickable</strong> verified links or use strict <code>stop</code> mode.
+        </span>
+      </div>
+
       <div className="checks-strip" aria-label="Five preflight gates">
         <div className="check-tile">
           <div className="check-tile-label">1. JSON Structure</div>
